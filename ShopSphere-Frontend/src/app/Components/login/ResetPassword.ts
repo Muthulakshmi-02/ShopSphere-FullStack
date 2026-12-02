@@ -12,7 +12,7 @@ import { AuthService } from '../../Services/auth-service';
   // Same look as the sign-in page.
   styleUrls: ['../login/login.css']
 })
-export class ResetPassword implements OnInit {
+export class resetpassword implements OnInit {
   private fb = inject(FormBuilder);
   private authService = inject(AuthService);
   private router = inject(Router);

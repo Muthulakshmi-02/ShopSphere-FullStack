@@ -10,7 +10,7 @@ export const routes: Routes = [
   { path: 'login', loadComponent: () => import('./Components/login/login').then(m => m.Login) },
   { path: 'register', loadComponent: () => import('./Components/register/register').then(m => m.Register) },
   { path: 'forgot-password', loadComponent: () => import('./Components/login/ForgetPassword').then(m => m.ForgotPassword) },
-  { path: 'reset-password', loadComponent: () => import('./Components/login/resetPassword').then(m => m.ResetPassword) },
+  { path: 'reset-password', loadComponent: () => import('./Components/login/resetpassword').then(m => m.resetpassword) },
 
   // Public catalog pages.
   { path: 'products', loadComponent: () => import('./Components/product-dashboard/product-dashboard').then(m => m.ProductDashboard) },
