@@ -26,7 +26,6 @@ import org.springframework.transaction.annotation.Transactional;
 import com.example.MyProject.Models.AttemptLimiter;
 import java.time.Duration;
 import java.util.Locale;
-
 @Service
 @Transactional
 @RequiredArgsConstructor
@@ -37,7 +36,6 @@ public class UserService {
     private static final int MAX_FAILURES_PER_EMAIL = 5;
     private static final int MAX_FAILURES_PER_IP = 20;
     private static final Duration LOGIN_WINDOW = Duration.ofMinutes(15);
-
     private final UserRepository userRepository;
     private final OrderRepository orderRepository;
     private final WishlistRepository wishlistRepository;
@@ -46,7 +44,6 @@ public class UserService {
     private final PasswordEncoder passwordEncoder;
     private final MessageSource messageSource;
     private final AttemptLimiter limiter;
-
     // Compared against when the email does not exist, so a wrong email takes as long as a
     // wrong password. Otherwise response time reveals which emails are registered.
     private String dummyHash;
@@ -93,7 +90,6 @@ public class UserService {
                 .message(successMsg)
                 .build();
     }
-
     // CHANGED: takes the caller's IP address (for the limit).
     public ApiResponse<LoginResponseDTO> loginUser(LoginUserDto dto, String clientIp) {
         String email = dto.getEmail().trim().toLowerCase(Locale.ROOT);
@@ -143,12 +139,10 @@ public class UserService {
                 .message(successMsg)
                 .build();
     }
-
     private ApiResponse<UserResponseDTO> failure(String messageKey) {
         String msg = messageSource.getMessage(messageKey, null, LocaleContextHolder.getLocale());
         return ApiResponse.<UserResponseDTO>builder().success(false).message(msg).build();
     }
-
     private UserResponseDTO mapToResponse(User user) {
         return UserResponseDTO.builder()
                 .userId(user.getUserId())
@@ -157,7 +151,6 @@ public class UserService {
                 .role(user.getRole())
                 .build();
     }
-
     public User getAuthenticatedUser() {
         var authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication == null || !authentication.isAuthenticated()) {
@@ -170,7 +163,6 @@ public class UserService {
         return userRepository.findByEmail(email)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
     }
-
     @Transactional(readOnly = true)
     public ApiResponse<UserProfileResponse> getUserProfile() {
         User user = getAuthenticatedUser();
@@ -192,14 +184,12 @@ public class UserService {
                 .totalAddresses((int) addressCount)
                 .defaultAddress(defaultAddrResponse)
                 .build();
-
         return ApiResponse.<UserProfileResponse>builder()
                 .success(true)
                 .data(response)
                 .message("Profile fetched successfully")
                 .build();
     }
-
     @Transactional
     public ApiResponse<UserProfileResponse> updateUserProfile(UpdateProfileRequest request) {
         User user = getAuthenticatedUser();
@@ -216,7 +206,6 @@ public class UserService {
         }
         return getUserProfile();
     }
-
     @Transactional
     public ApiResponse<Void> changePassword(ChangePasswordRequest request) {
         User user = getAuthenticatedUser();
@@ -240,7 +229,6 @@ public class UserService {
                 .message("Password changed successfully.")
                 .build();
     }
-
     private AddressResponse mapAddressToResponse(Address address) {
         return AddressResponse.builder()
                 .addressId(address.getAddressId())
