@@ -2,8 +2,10 @@ package com.example.MyProject.Controller;
 
 import com.example.MyProject.Enum.OrderStatus;
 import com.example.MyProject.Order.dto.OrderResponse;
+import com.example.MyProject.Order.dto.ReturnRejectDto;
 import com.example.MyProject.Services.OrderService;
 import com.example.MyProject.User.Dto.ApiResponse;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -43,5 +45,25 @@ public class AdminOrderController {
     public ResponseEntity<ApiResponse<OrderResponse>> refund(@PathVariable Long orderId) {
         OrderResponse response = orderService.refundOrder(orderId);
         return ResponseEntity.ok(new ApiResponse<>(true, response, "Refund issued for order #" + orderId));
+    }
+
+    @PostMapping("/{orderId}/return/approve")
+    public ResponseEntity<ApiResponse<OrderResponse>> approveReturn(@PathVariable Long orderId) {
+        OrderResponse response = orderService.approveReturn(orderId);
+        return ResponseEntity.ok(new ApiResponse<>(true, response, "Return approved for order #" + orderId));
+    }
+
+    @PostMapping("/{orderId}/return/reject")
+    public ResponseEntity<ApiResponse<OrderResponse>> rejectReturn(
+            @PathVariable Long orderId,
+            @Valid @RequestBody ReturnRejectDto request) {
+        OrderResponse response = orderService.rejectReturn(orderId, request);
+        return ResponseEntity.ok(new ApiResponse<>(true, response, "Return declined for order #" + orderId));
+    }
+
+    @PostMapping("/{orderId}/refund-manual")
+    public ResponseEntity<ApiResponse<OrderResponse>> refundManual(@PathVariable Long orderId) {
+        OrderResponse response = orderService.markManualRefunded(orderId);
+        return ResponseEntity.ok(new ApiResponse<>(true, response, "Order #" + orderId + " marked as refunded"));
     }
 }

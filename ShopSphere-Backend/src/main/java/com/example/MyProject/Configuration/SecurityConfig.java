@@ -90,6 +90,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/orders/checkout").hasRole("USER")
                         .requestMatchers(HttpMethod.GET, "/api/orders/my-orders").hasRole("USER")
                         .requestMatchers(HttpMethod.POST, "/api/orders/*/cancel").hasRole("USER")
+                        .requestMatchers(HttpMethod.POST, "/api/orders/*/return").hasRole("USER")
                         .requestMatchers("/api/payments/**").authenticated()
 
                         .anyRequest().authenticated()

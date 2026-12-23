@@ -336,6 +336,15 @@
               <option value="REFUND_PENDING">Refund pending</option>
               <option value="REFUNDED">Refunded</option>
             </select>
+
+            <select class="input orders-filter" [ngModel]="orderReturnFilter()"
+              (ngModelChange)="onOrderReturnFilter($event)" aria-label="Filter by return status">
+              <option value="ALL">Returns: All</option>
+              <option value="REQUESTED">Returns: Requested</option>
+              <option value="APPROVED">Returns: Approved</option>
+              <option value="REJECTED">Returns: Declined</option>
+              <option value="NONE">Returns: None</option>
+            </select>
           </div>
 
           <div class="orders-skeleton" *ngIf="ordersLoading()">
@@ -386,11 +395,21 @@
 
                   <td>
                     <span class="status-badge" [attr.data-status]="o.paymentStatus">{{ paymentLabel(o) }}</span>
-                    <!-- CHANGED: was only a hint to refund by hand in the Razorpay dashboard. -->
-                    <button type="button" class="refund-btn" *ngIf="o.paymentStatus === 'REFUND_PENDING'"
+                    <button type="button" class="refund-btn"
+                      *ngIf="o.paymentStatus === 'REFUND_PENDING' && isOnlineOrder(o)"
                       [disabled]="refundingOrderId() === o.orderId" (click)="refundOrder(o)">
                       {{ refundingOrderId() === o.orderId ? 'Refunding…' : 'Refund ₹' + (o.totalAmount | number:'1.2-2') }}
                     </button>
+                    <div class="manual-refund-box"
+                      *ngIf="o.paymentStatus === 'REFUND_PENDING' && !isOnlineOrder(o)">
+                      <div class="manual-refund-contact">
+                        {{ o.customerName || 'Customer' }} · {{ o.phoneNumber || 'No phone' }}
+                      </div>
+                      <button type="button" class="refund-btn manual"
+                        [disabled]="refundingOrderId() === o.orderId" (click)="markManualRefunded(o)">
+                        {{ refundingOrderId() === o.orderId ? 'Saving…' : 'Mark refunded' }}
+                      </button>
+                    </div>
                   </td>
                   <td>
                     <!-- Only the current status and its legal next steps are offered.
@@ -404,6 +423,44 @@
                     <div class="order-tracking-badge" *ngIf="o.carrier || o.trackingNumber">
                       <span class="tracking-carrier">{{ o.carrier || 'Courier' }}</span>
                       <code class="tracking-code" *ngIf="o.trackingNumber">{{ o.trackingNumber }}</code>
+                    </div>
+
+                    <!-- Return requested box -->
+                    <div class="admin-return-box" *ngIf="o.returnStatus === 'REQUESTED'">
+                      <div class="admin-return-title">Return requested</div>
+                      <div class="admin-return-meta">Reason: {{ o.returnReason }}</div>
+                      <div class="admin-return-comment" *ngIf="o.returnComment">{{ o.returnComment }}</div>
+                      <div class="admin-return-actions" *ngIf="rejectingOrderId() !== o.orderId">
+                        <button type="button" class="return-approve-btn"
+                          [disabled]="decidingReturnOrderId() === o.orderId" (click)="approveReturn(o)">
+                          {{ decidingReturnOrderId() === o.orderId ? 'Working…' : 'Approve' }}
+                        </button>
+                        <button type="button" class="return-decline-btn"
+                          [disabled]="decidingReturnOrderId() === o.orderId" (click)="openRejectForm(o)">
+                          Decline
+                        </button>
+                      </div>
+                      <div class="admin-reject-form" *ngIf="rejectingOrderId() === o.orderId">
+                        <textarea class="input" rows="2" maxlength="500"
+                          placeholder="Reason for declining (5-500 chars)..."
+                          [ngModel]="rejectNote()" (ngModelChange)="rejectNote.set($event)"></textarea>
+                        <div class="admin-return-actions">
+                          <button type="button" class="btn ghost small" (click)="cancelRejectForm()"
+                            [disabled]="decidingReturnOrderId() === o.orderId">Cancel</button>
+                          <button type="button" class="return-decline-btn"
+                            [disabled]="decidingReturnOrderId() === o.orderId" (click)="submitRejectReturn(o)">
+                            {{ decidingReturnOrderId() === o.orderId ? 'Saving…' : 'Confirm decline' }}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="admin-return-pill approved" *ngIf="o.returnStatus === 'APPROVED'">
+                      Return approved
+                    </div>
+                    <div class="admin-return-pill rejected" *ngIf="o.returnStatus === 'REJECTED'"
+                      [title]="o.returnAdminNote || ''">
+                      Return declined<span *ngIf="o.returnAdminNote">: {{ o.returnAdminNote }}</span>
                     </div>
                   </td>
                 </tr>

@@ -44,8 +44,27 @@ export interface OrderResponse {
   trackingNumber?: string | null;
   carrier?: string | null;
   estimatedDelivery?: string | null;
+  deliveredAt?: string | null;
   statusHistory?: OrderStatusHistoryResponse[];
+  paidOnline?: boolean;
+  canReturn?: boolean;
+  returnDeadline?: string | null;
+  returnStatus?: 'NONE' | 'REQUESTED' | 'APPROVED' | 'REJECTED' | string;
+  returnReason?: string | null;
+  returnComment?: string | null;
+  returnAdminNote?: string | null;
+  returnRequestedAt?: string | null;
+  returnDecidedAt?: string | null;
   [key: string]: any;
+}
+
+export interface ReturnRequestDto {
+  reason: string;
+  comment?: string;
+}
+
+export interface ReturnRejectDto {
+  note: string;
 }
 // PaymentRequest and RazorpayOrderResponse stay as they are.
 export interface PaymentRequest {

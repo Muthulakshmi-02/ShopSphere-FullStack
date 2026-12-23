@@ -14,6 +14,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
@@ -22,13 +23,11 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Automatically initializes seed data on startup if the database is fresh:
- * 1. Default Administrator account (admin@shopsphere.com / Admin@123)
- * 2. Standard product categories
- * 3. Starter e-commerce products with images and pricing
- * 4. Welcome promo coupons (WELCOME10, FLAT100, SAVE20)
+ * Automatically initializes seed data on startup ONLY when app.seed.enabled=true (dev profile).
+ * Safe to run multiple times (idempotent) and never creates an admin account with a hardcoded/known password.
  */
 @Component
+@ConditionalOnProperty(name = "app.seed.enabled", havingValue = "true", matchIfMissing = false)
 @RequiredArgsConstructor
 @Slf4j
 public class DataInitializer implements CommandLineRunner {
@@ -42,7 +41,7 @@ public class DataInitializer implements CommandLineRunner {
     @Value("${app.admin.email:admin@shopsphere.com}")
     private String adminEmail;
 
-    @Value("${app.admin.password:Admin@123}")
+    @Value("${app.admin.password:}")
     private String adminPassword;
 
     @Value("${app.admin.username:admin}")
@@ -56,6 +55,10 @@ public class DataInitializer implements CommandLineRunner {
     }
 
     private void initAdminUser() {
+        if (adminPassword == null || adminPassword.isBlank()) {
+            log.info("Skipping default admin creation: ADMIN_PASSWORD is not configured.");
+            return;
+        }
         if (!userRepository.existsByEmail(adminEmail)) {
             User admin = User.builder()
                     .userName(adminUsername)
@@ -64,39 +67,28 @@ public class DataInitializer implements CommandLineRunner {
                     .role(Role.ADMIN)
                     .build();
             userRepository.save(admin);
-            log.info("Initialized default Administrator account: {} / {}", adminEmail, adminPassword);
+            log.info("Initialized Administrator account for {}.", adminEmail);
         }
     }
 
+    private Category getOrCreateCategory(String name, String description) {
+        return categoryRepository.findByNameIgnoreCase(name)
+                .orElseGet(() -> categoryRepository.save(Category.builder()
+                        .name(name)
+                        .description(description)
+                        .build()));
+    }
+
     private void initCategoriesAndProducts() {
-        if (categoryRepository.count() > 0) {
+        Category electronics = getOrCreateCategory("Electronics", "Smartphones, headphones, laptops, and smart gadgets");
+        Category fashion = getOrCreateCategory("Fashion", "Men's and women's contemporary clothing and apparel");
+        getOrCreateCategory("Home & Living", "Modern home decor, lighting, and kitchenware");
+        Category accessories = getOrCreateCategory("Accessories", "Bags, watches, sunglasses, and leather goods");
+
+        if (productRepository.count() > 0) {
             return;
         }
 
-        // 1. Seed Categories
-        Category electronics = categoryRepository.save(Category.builder()
-                .name("Electronics")
-                .description("Smartphones, headphones, laptops, and smart gadgets")
-                .build());
-
-        Category fashion = categoryRepository.save(Category.builder()
-                .name("Fashion")
-                .description("Men's and women's contemporary clothing and apparel")
-                .build());
-
-        Category home = categoryRepository.save(Category.builder()
-                .name("Home & Living")
-                .description("Modern home decor, lighting, and kitchenware")
-                .build());
-
-        Category accessories = categoryRepository.save(Category.builder()
-                .name("Accessories")
-                .description("Bags, watches, sunglasses, and leather goods")
-                .build());
-
-        log.info("Initialized default product categories.");
-
-        // 2. Seed Starter Products
         List<Product> products = List.of(
                 Product.builder()
                         .name("Pro Wireless Noise Cancelling Headphones")
@@ -173,11 +165,7 @@ public class DataInitializer implements CommandLineRunner {
     }
 
     private void initCoupons() {
-        if (couponRepository.count() > 0) {
-            return;
-        }
-
-        List<Coupon> coupons = List.of(
+        List<Coupon> defaults = List.of(
                 Coupon.builder()
                         .code("WELCOME10")
                         .type("percent")
@@ -206,7 +194,12 @@ public class DataInitializer implements CommandLineRunner {
                         .build()
         );
 
-        couponRepository.saveAll(coupons);
-        log.info("Initialized default promotional coupons: WELCOME10, SAVE20, FLAT100.");
+        List<Coupon> missing = defaults.stream()
+                .filter(c -> !couponRepository.existsByCodeIgnoreCase(c.getCode()))
+                .toList();
+        if (!missing.isEmpty()) {
+            couponRepository.saveAll(missing);
+            log.info("Initialized {} missing default promotional coupons.", missing.size());
+        }
     }
 }

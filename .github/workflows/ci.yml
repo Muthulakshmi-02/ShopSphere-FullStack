@@ -2,7 +2,7 @@ name: ShopSphere CI
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, 'feature/**' ]
   pull_request:
     branches: [ main, master ]
 
@@ -15,7 +15,7 @@ jobs:
       postgres:
         image: postgres:16
         env:
-          POSTGRES_DB: myProject
+          POSTGRES_DB: myProject_test
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
         ports:
@@ -28,6 +28,12 @@ jobs:
 
     env:
       UPLOAD_DIR: /tmp/ecommerce-uploads
+      PG_TEST_URL: jdbc:postgresql://localhost:5432/myProject_test
+      PG_TEST_USER: postgres
+      DB_PASSWORD: postgres
+      JWT_SECRET: ciTestSecretKeyThatIsAtLeastSixtyFourCharactersLongForTesting123456
+      RAZORPAY_KEY_ID: rzp_test_ci_placeholder
+      RAZORPAY_KEY_SECRET: ci_razorpay_secret_placeholder
 
     steps:
       - name: Checkout repository
@@ -45,7 +51,11 @@ jobs:
 
       - name: Compile and Test Backend
         working-directory: ./ShopSphere-Backend
-        run: ./mvnw clean test-compile test -B
+        run: ./mvnw clean test-compile test -Dtest='!OrderReturnPostgresIntegrationTest' -B
+
+      - name: Run Approve -> Refund Integration Test against PostgreSQL
+        working-directory: ./ShopSphere-Backend
+        run: ./mvnw test -Dtest=OrderReturnPostgresIntegrationTest -DtestPostgres=true -B
 
   frontend-check:
     name: Frontend Build Check

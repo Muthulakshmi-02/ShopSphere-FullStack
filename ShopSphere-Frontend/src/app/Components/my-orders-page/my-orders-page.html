@@ -64,21 +64,78 @@
                     </div>
                 </div>
 
-                <!-- NEW: tells a customer who cancelled a paid order what happens to their money -->
+                <!-- NEW: tells a customer who cancelled or returned a paid order what happens to their money -->
                 <p class="refund-note" *ngIf="order.paymentStatus === 'REFUND_PENDING'">
-                    Your payment will be refunded to your original payment method. It can take a few business days
-                    to appear.
+                    {{ order.paidOnline
+                        ? 'Your payment will be refunded to your original payment method. It can take a few business days to appear.'
+                        : 'Your refund is pending. Our team will send it via bank transfer or UPI.' }}
                 </p>
                 <!-- NEW: after the admin has refunded the order -->
                 <p class="refund-note done" *ngIf="order.paymentStatus === 'REFUNDED'">
-                    Your payment was refunded to your original payment method. Depending on your bank, it usually
-                    appears within 5 to 7 business days.
+                    {{ order.paidOnline
+                        ? 'Your payment was refunded to your original payment method. Depending on your bank, it usually appears within 5 to 7 business days.'
+                        : 'Your refund has been sent via bank transfer or UPI.' }}
                 </p>
+
+                <!-- Return eligibility / status -->
+                <div class="return-banner" *ngIf="order.canReturn && returnFormOrderId() !== order.orderId">
+                    <span>You can return this order until <strong>{{ order.returnDeadline | date:'dd MMM yyyy' }}</strong></span>
+                </div>
+
+                <div class="return-status-box" *ngIf="order.returnStatus && order.returnStatus !== 'NONE'"
+                    [attr.data-return-status]="order.returnStatus">
+                    <div class="return-status-title" *ngIf="order.returnStatus === 'REQUESTED'">
+                        Return requested ({{ returnReasonLabel(order.returnReason) }})
+                    </div>
+                    <div class="return-status-title" *ngIf="order.returnStatus === 'APPROVED'">
+                        Return approved — {{ order.paymentStatus === 'REFUNDED' ? 'refund issued' : 'refund on its way' }}
+                    </div>
+                    <div class="return-status-title" *ngIf="order.returnStatus === 'REJECTED'">
+                        Return declined
+                    </div>
+                    <p class="return-status-detail" *ngIf="order.returnComment">
+                        Your comment: {{ order.returnComment }}
+                    </p>
+                    <p class="return-status-detail" *ngIf="order.returnStatus === 'REJECTED' && order.returnAdminNote">
+                        Reason: {{ order.returnAdminNote }}
+                    </p>
+                </div>
+
+                <div class="return-form-box" *ngIf="returnFormOrderId() === order.orderId">
+                    <div class="return-form-header">
+                        <strong>Request a return for Order #{{ order.orderId }}</strong>
+                        <span class="return-deadline-hint" *ngIf="order.returnDeadline">
+                            Eligible until {{ order.returnDeadline | date:'dd MMM yyyy' }}
+                        </span>
+                    </div>
+                    <label class="return-field-label">Reason</label>
+                    <select class="return-select" [ngModel]="returnReason()" (ngModelChange)="returnReason.set($event)">
+                        <option *ngFor="let r of returnReasons" [value]="r.value">{{ r.label }}</option>
+                    </select>
+                    <label class="return-field-label">Comment (optional, max 500 characters)</label>
+                    <textarea class="return-textarea" rows="3" maxlength="500"
+                        placeholder="Share any details that will help us review your return..."
+                        [ngModel]="returnComment()" (ngModelChange)="returnComment.set($event)"></textarea>
+                    <div class="return-form-actions">
+                        <button type="button" class="return-cancel-btn" (click)="closeReturnForm()"
+                            [disabled]="submittingReturnId() === order.orderId">
+                            Cancel
+                        </button>
+                        <button type="button" class="return-submit-btn" (click)="submitReturn(order)"
+                            [disabled]="submittingReturnId() === order.orderId">
+                            {{ submittingReturnId() === order.orderId ? 'Submitting…' : 'Submit return request' }}
+                        </button>
+                    </div>
+                </div>
 
                 <div class="order-actions">
                     <button class="invoice-btn" [disabled]="downloadingInvoiceId() === order.orderId"
                         (click)="downloadInvoice(order)" title="Download official tax invoice">
                         {{ downloadingInvoiceId() === order.orderId ? 'Downloading…' : '📄 Invoice' }}
+                    </button>
+                    <button class="return-items-btn" *ngIf="order.canReturn && returnFormOrderId() !== order.orderId"
+                        (click)="openReturnForm(order)">
+                        Return items
                     </button>
                     <span class="pay-hint" *ngIf="canPay(order)">
                         Payment pending. Complete it within 30 minutes or the order is cancelled automatically.

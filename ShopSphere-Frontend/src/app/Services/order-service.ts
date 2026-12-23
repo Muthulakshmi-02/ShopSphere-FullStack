@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
-import { OrderRequest, PaymentRequest } from '../Models/Order.model';
+import { OrderRequest, PaymentRequest, ReturnRejectDto, ReturnRequestDto } from '../Models/Order.model';
 import { API_BASE_URL } from '../shared/api.config';
 
 // withCredentials: true was removed from every call below. It only matters for COOKIE logins;
@@ -86,5 +86,25 @@ export class OrderService {
    */
   refundOrder(orderId: number): Observable<any> {
     return this.http.post<any>(`${this.adminApiUrl}/${orderId}/refund`, {});
+  }
+
+  /** Customer: request a whole-order return. Maps to: POST /api/orders/{orderId}/return */
+  requestReturn(orderId: number, request: ReturnRequestDto): Observable<any> {
+    return this.http.post<any>(`${this.apiUrl}/${orderId}/return`, request);
+  }
+
+  /** Admin: approve a return request. Maps to: POST /api/admin/orders/{orderId}/return/approve */
+  approveReturn(orderId: number): Observable<any> {
+    return this.http.post<any>(`${this.adminApiUrl}/${orderId}/return/approve`, {});
+  }
+
+  /** Admin: decline a return request. Maps to: POST /api/admin/orders/{orderId}/return/reject */
+  rejectReturn(orderId: number, request: ReturnRejectDto): Observable<any> {
+    return this.http.post<any>(`${this.adminApiUrl}/${orderId}/return/reject`, request);
+  }
+
+  /** Admin: mark a COD REFUND_PENDING order as refunded. Maps to: POST /api/admin/orders/{orderId}/refund-manual */
+  markManualRefunded(orderId: number): Observable<any> {
+    return this.http.post<any>(`${this.adminApiUrl}/${orderId}/refund-manual`, {});
   }
 }

@@ -5,6 +5,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -33,5 +34,17 @@ public class OrderResponse {
     private String trackingNumber;
     private String carrier;
     private LocalDateTime estimatedDelivery;
+    private LocalDateTime deliveredAt;
     private List<OrderStatusHistoryResponse> statusHistory;
+
+    // Customer Return Requests
+    private boolean paidOnline;
+    private boolean canReturn;
+    private LocalDate returnDeadline;
+    private String returnStatus;
+    private String returnReason;
+    private String returnComment;
+    private String returnAdminNote;
+    private LocalDateTime returnRequestedAt;
+    private LocalDateTime returnDecidedAt;
 }

@@ -196,15 +196,22 @@ export class AdminDashboard implements OnInit {
   orderSearch = signal('');
   orderStatusFilter = signal('ALL');
   orderPaymentFilter = signal('ALL');
+  orderReturnFilter = signal<'ALL' | 'REQUESTED' | 'APPROVED' | 'REJECTED' | 'NONE'>('ALL');
+
+  decidingReturnOrderId = signal<number | null>(null);
+  rejectingOrderId = signal<number | null>(null);
+  rejectNote = signal('');
 
   filteredOrders = computed(() => {
     const q = this.orderSearch().trim().toLowerCase().replace(/^#/, '');
     const status = this.orderStatusFilter();
     const pay = this.orderPaymentFilter();
+    const ret = this.orderReturnFilter();
 
     return this.orders().filter(o => {
       if (status !== 'ALL' && o.orderStatus !== status) return false;
       if (pay !== 'ALL' && o.paymentStatus !== pay) return false;
+      if (ret !== 'ALL' && (o.returnStatus || 'NONE') !== ret) return false;
       if (!q) return true;
       return (
         String(o.orderId).includes(q) ||
@@ -271,6 +278,11 @@ export class AdminDashboard implements OnInit {
 
   onOrderPaymentFilter(value: string): void {
     this.orderPaymentFilter.set(value);
+    this.ordersCurrentPage.set(1);
+  }
+
+  onOrderReturnFilter(value: 'ALL' | 'REQUESTED' | 'APPROVED' | 'REJECTED' | 'NONE'): void {
+    this.orderReturnFilter.set(value);
     this.ordersCurrentPage.set(1);
   }
 
@@ -377,6 +389,110 @@ export class AdminDashboard implements OnInit {
         this.refundingOrderId.set(null);
         // The server explains why (e.g. "Razorpay could not process the refund right now: ...").
         this.toastService.error(err.error?.message || 'Could not refund this order.');
+        this.loadOrders();
+      },
+    });
+  }
+
+  isOnlineOrder(o: OrderResponse): boolean {
+    if (typeof o.paidOnline === 'boolean') return o.paidOnline;
+    return !this.isCod(o);
+  }
+
+  async approveReturn(order: OrderResponse): Promise<void> {
+    const online = this.isOnlineOrder(order);
+    const ok = await this.confirmService.ask({
+      title: `Approve return for order #${order.orderId}?`,
+      message: online
+        ? `This approves the return and immediately triggers a Razorpay refund of ₹${order.totalAmount.toFixed(2)}.`
+        : `This approves the return for this Cash on Delivery order and moves payment to Refund pending.`,
+      confirmLabel: 'Approve return',
+    });
+    if (!ok) return;
+
+    this.decidingReturnOrderId.set(order.orderId);
+    this.orderService.approveReturn(order.orderId).subscribe({
+      next: (res) => {
+        this.decidingReturnOrderId.set(null);
+        const updated: OrderResponse | undefined = res?.data;
+        if (updated) {
+          this.orders.update(list => list.map(o => (o.orderId === order.orderId ? { ...o, ...updated } : o)));
+        } else {
+          this.loadOrders();
+        }
+        this.toastService.success(
+          updated?.paymentStatus === 'REFUNDED'
+            ? `Return approved and order #${order.orderId} refunded.`
+            : `Return approved for order #${order.orderId}.`
+        );
+      },
+      error: (err) => {
+        this.decidingReturnOrderId.set(null);
+        this.toastService.error(err.error?.message || 'Could not approve return.');
+        this.loadOrders();
+      },
+    });
+  }
+
+  openRejectForm(order: OrderResponse): void {
+    this.rejectingOrderId.set(order.orderId);
+    this.rejectNote.set('');
+  }
+
+  cancelRejectForm(): void {
+    this.rejectingOrderId.set(null);
+    this.rejectNote.set('');
+  }
+
+  submitRejectReturn(order: OrderResponse): void {
+    const note = this.rejectNote().trim();
+    if (note.length < 5 || note.length > 500) {
+      this.toastService.error('Decline reason must be between 5 and 500 characters.');
+      return;
+    }
+
+    this.decidingReturnOrderId.set(order.orderId);
+    this.orderService.rejectReturn(order.orderId, { note }).subscribe({
+      next: (res) => {
+        this.decidingReturnOrderId.set(null);
+        this.rejectingOrderId.set(null);
+        this.rejectNote.set('');
+        const updated: OrderResponse | undefined = res?.data;
+        if (updated) {
+          this.orders.update(list => list.map(o => (o.orderId === order.orderId ? { ...o, ...updated } : o)));
+        } else {
+          this.loadOrders();
+        }
+        this.toastService.success(`Return declined for order #${order.orderId}.`);
+      },
+      error: (err) => {
+        this.decidingReturnOrderId.set(null);
+        this.toastService.error(err.error?.message || 'Could not decline return.');
+      },
+    });
+  }
+
+  async markManualRefunded(order: OrderResponse): Promise<void> {
+    const ok = await this.confirmService.ask({
+      title: `Mark order #${order.orderId} as refunded?`,
+      message: `Confirm that you have sent ₹${order.totalAmount.toFixed(2)} manually to ${order.customerName || 'the customer'} (${order.phoneNumber || 'no phone'}).`,
+      confirmLabel: 'Mark refunded',
+    });
+    if (!ok) return;
+
+    this.refundingOrderId.set(order.orderId);
+    this.orderService.markManualRefunded(order.orderId).subscribe({
+      next: (res) => {
+        this.refundingOrderId.set(null);
+        const updated: OrderResponse | undefined = res?.data;
+        this.orders.update(list =>
+          list.map(o => (o.orderId === order.orderId ? { ...o, ...(updated ?? { paymentStatus: 'REFUNDED' }) } : o))
+        );
+        this.toastService.success(`Order #${order.orderId} marked as refunded.`);
+      },
+      error: (err) => {
+        this.refundingOrderId.set(null);
+        this.toastService.error(err.error?.message || 'Could not mark order as refunded.');
         this.loadOrders();
       },
     });

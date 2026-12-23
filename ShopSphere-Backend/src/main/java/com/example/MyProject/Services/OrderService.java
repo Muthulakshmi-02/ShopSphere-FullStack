@@ -5,12 +5,14 @@ import com.example.MyProject.Enum.PaymentStatus;
 import com.example.MyProject.Models.*;
 import com.example.MyProject.Order.dto.*;
 import com.example.MyProject.Enum.OrderStatus;
+import com.example.MyProject.Enum.ReturnStatus;
 import com.example.MyProject.Enum.Role;
 import com.example.MyProject.Exception.CartBusinessException;
 import com.example.MyProject.Exception.ResourceNotFoundException;
 import com.example.MyProject.Repository.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.MessageSource;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.security.access.AccessDeniedException;
@@ -20,6 +22,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.context.ApplicationEventPublisher;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -51,6 +54,9 @@ public class OrderService {
     // NEW: sends the money back for a cancelled, paid order.
     private final RefundService refundService;
     private final InvoicePdfService invoicePdfService;
+
+    @Value("${app.returns.window-days:7}")
+    private int returnWindowDays = 7;
 
     private static final Map<OrderStatus, Set<OrderStatus>> ALLOWED_TRANSITIONS = Map.of(
             OrderStatus.PENDING, Set.of(OrderStatus.CONFIRMED, OrderStatus.CANCELLED),
@@ -284,8 +290,11 @@ public class OrderService {
             note = "Order cancelled";
         } else {
             order.setOrderStatus(newStatus);
-            if (newStatus == OrderStatus.DELIVERED && cod) {
-                order.setPaymentStatus(PaymentStatus.PAID); // cash collected on delivery
+            if (newStatus == OrderStatus.DELIVERED) {
+                order.setDeliveredAt(LocalDateTime.now());
+                if (cod) {
+                    order.setPaymentStatus(PaymentStatus.PAID); // cash collected on delivery
+                }
             }
 
             if (newStatus == OrderStatus.SHIPPED) {
@@ -320,6 +329,140 @@ public class OrderService {
     @Transactional
     public OrderResponse refundOrder(Long orderId) {
         return mapToResponse(refundService.refund(orderId));
+    }
+
+    /** Admin: marks a REFUND_PENDING cash-on-delivery order as REFUNDED. */
+    @Transactional
+    public OrderResponse markManualRefunded(Long orderId) {
+        return mapToResponse(refundService.refundManual(orderId));
+    }
+
+    /** Customer: requests a whole-order return within the configured return window. */
+    @Transactional
+    public OrderResponse requestReturn(Long orderId, ReturnRequestDto request) {
+        User user = getAuthenticatedUser();
+        Order order = orderRepository.findByIdForUpdate(orderId)
+                .orElseThrow(() -> new ResourceNotFoundException("Order not found"));
+
+        if (order.getUser() == null || !order.getUser().getUserId().equals(user.getUserId())) {
+            throw new AccessDeniedException("You are not authorized to return this order");
+        }
+        if (order.getOrderStatus() != OrderStatus.DELIVERED || order.getPaymentStatus() != PaymentStatus.PAID) {
+            throw new CartBusinessException("Only delivered, paid orders can be returned.");
+        }
+        if (hasReturnRequested(order)) {
+            throw new CartBusinessException("A return has already been requested for this order.");
+        }
+
+        LocalDate deadline = computeReturnDeadline(order);
+        if (deadline == null || LocalDate.now().isAfter(deadline)) {
+            throw new CartBusinessException("The return window for this order has expired.");
+        }
+
+        String comment = request.getComment() == null ? null : request.getComment().trim();
+        if (comment != null && comment.isEmpty()) {
+            comment = null;
+        }
+        if (comment != null && comment.length() > 500) {
+            throw new CartBusinessException("Comment must be at most 500 characters.");
+        }
+
+        order.setReturnStatus(ReturnStatus.REQUESTED);
+        order.setReturnReason(request.getReason());
+        order.setReturnComment(comment);
+        order.setReturnRequestedAt(LocalDateTime.now());
+        Order saved = orderRepository.save(order);
+
+        events.publishEvent(new OrderEmailEvent(saved.getOrderId(), OrderEmailEvent.Type.RETURN_REQUESTED));
+        return mapToResponse(saved);
+    }
+
+    /**
+     * Admin: approves a return request.
+     * Deliberately NOT @Transactional:
+     * 1) Commits APPROVED + REFUND_PENDING in its own transaction with a row lock.
+     * 2) For online payments, calls RefundService.refund outside any transaction; if Razorpay fails,
+     *    the return stays APPROVED so the existing Refund button can retry.
+     * 3) Publishes RETURN_APPROVED in a new transaction only when auto-refund did not already send REFUNDED.
+     */
+    public OrderResponse approveReturn(Long orderId) {
+        Boolean isOnlinePayment = tx.execute(status -> {
+            Order order = orderRepository.findByIdForUpdate(orderId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Order not found"));
+            if (order.getReturnStatus() != ReturnStatus.REQUESTED) {
+                throw new CartBusinessException("Only a requested return can be approved.");
+            }
+            if (order.getPaymentStatus() != PaymentStatus.PAID) {
+                throw new CartBusinessException("Only a paid order can be approved for a return.");
+            }
+            order.setReturnStatus(ReturnStatus.APPROVED);
+            order.setReturnDecidedAt(LocalDateTime.now());
+            order.setPaymentStatus(PaymentStatus.REFUND_PENDING);
+            orderRepository.save(order);
+            return order.getRazorpayPaymentId() != null && !order.getRazorpayPaymentId().isBlank();
+        });
+
+        boolean autoRefunded = false;
+        if (Boolean.TRUE.equals(isOnlinePayment)) {
+            try {
+                refundService.refund(orderId);
+                autoRefunded = true;
+            } catch (Exception e) {
+                log.warn("Auto-refund for approved return on order {} failed; stays APPROVED / REFUND_PENDING: {}",
+                        orderId, e.getMessage());
+            }
+        }
+
+        if (!autoRefunded) {
+            tx.executeWithoutResult(status ->
+                    events.publishEvent(new OrderEmailEvent(orderId, OrderEmailEvent.Type.RETURN_APPROVED)));
+        }
+
+        return tx.execute(status -> {
+            Order updated = orderRepository.findById(orderId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Order not found"));
+            return mapToResponse(updated);
+        });
+    }
+
+    /** Admin: declines a return request with a required 5-500 char note. */
+    @Transactional
+    public OrderResponse rejectReturn(Long orderId, ReturnRejectDto request) {
+        String note = (request != null && request.getNote() != null) ? request.getNote().trim() : "";
+        if (note.length() < 5 || note.length() > 500) {
+            throw new CartBusinessException("Decline reason must be between 5 and 500 characters.");
+        }
+
+        Order order = orderRepository.findByIdForUpdate(orderId)
+                .orElseThrow(() -> new ResourceNotFoundException("Order not found"));
+        if (order.getReturnStatus() != ReturnStatus.REQUESTED) {
+            throw new CartBusinessException("Only a requested return can be declined.");
+        }
+
+        order.setReturnStatus(ReturnStatus.REJECTED);
+        order.setReturnAdminNote(note);
+        order.setReturnDecidedAt(LocalDateTime.now());
+        Order saved = orderRepository.save(order);
+
+        events.publishEvent(new OrderEmailEvent(saved.getOrderId(), OrderEmailEvent.Type.RETURN_REJECTED));
+        return mapToResponse(saved);
+    }
+
+    private boolean hasReturnRequested(Order order) {
+        return order.getReturnStatus() != null && order.getReturnStatus() != ReturnStatus.NONE;
+    }
+
+    private LocalDate computeReturnDeadline(Order order) {
+        LocalDateTime base = order.getDeliveredAt() != null ? order.getDeliveredAt() : order.getOrderDate();
+        return base != null ? base.toLocalDate().plusDays(returnWindowDays) : null;
+    }
+
+    private boolean isReturnEligible(Order order, LocalDate deadline) {
+        return order.getOrderStatus() == OrderStatus.DELIVERED
+                && order.getPaymentStatus() == PaymentStatus.PAID
+                && !hasReturnRequested(order)
+                && deadline != null
+                && !LocalDate.now().isAfter(deadline);
     }
 
     @Transactional
@@ -486,6 +629,18 @@ public class OrderService {
         res.setTrackingNumber(order.getTrackingNumber());
         res.setCarrier(order.getCarrier());
         res.setEstimatedDelivery(order.getEstimatedDelivery());
+        res.setDeliveredAt(order.getDeliveredAt());
+
+        LocalDate returnDeadline = computeReturnDeadline(order);
+        res.setPaidOnline(order.getRazorpayPaymentId() != null && !order.getRazorpayPaymentId().isBlank());
+        res.setReturnDeadline(returnDeadline);
+        res.setCanReturn(isReturnEligible(order, returnDeadline));
+        res.setReturnStatus(order.getReturnStatus() != null ? order.getReturnStatus().name() : ReturnStatus.NONE.name());
+        res.setReturnReason(order.getReturnReason() != null ? order.getReturnReason().name() : null);
+        res.setReturnComment(order.getReturnComment());
+        res.setReturnAdminNote(order.getReturnAdminNote());
+        res.setReturnRequestedAt(order.getReturnRequestedAt());
+        res.setReturnDecidedAt(order.getReturnDecidedAt());
         if (order.getStatusHistory() != null) {
             res.setStatusHistory(order.getStatusHistory().stream()
                     .map(h -> new OrderStatusHistoryResponse(h.getStatus().name(), h.getChangedAt(), h.getNote()))

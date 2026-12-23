@@ -1,5 +1,6 @@
 import { Component, OnInit, inject, signal, computed } from '@angular/core';
 import { CommonModule, CurrencyPipe, DatePipe } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { OrderService } from '../../Services/order-service';
 import { OrderResponse, PaymentRequest } from '../../Models/Order.model';
@@ -14,7 +15,7 @@ declare const Razorpay: any;
 @Component({
   selector: 'app-my-orders',
   standalone: true,
-  imports: [CommonModule, CurrencyPipe, DatePipe, OrderTimeline, RouterLink],
+  imports: [CommonModule, CurrencyPipe, DatePipe, FormsModule, OrderTimeline, RouterLink],
   templateUrl: './my-orders-page.html',
   styleUrls: ['./my-orders-page.css']
 })
@@ -30,6 +31,21 @@ export class MyOrdersPage implements OnInit {
   cancellingOrderId = signal<number | null>(null);
   payingOrderId = signal<number | null>(null);
   downloadingInvoiceId = signal<number | null>(null);
+
+  // Return request form state
+  returnFormOrderId = signal<number | null>(null);
+  returnReason = signal<string>('DAMAGED');
+  returnComment = signal<string>('');
+  submittingReturnId = signal<number | null>(null);
+
+  readonly returnReasons = [
+    { value: 'DAMAGED', label: 'Damaged / defective item' },
+    { value: 'WRONG_ITEM', label: 'Wrong item delivered' },
+    { value: 'NOT_AS_DESCRIBED', label: 'Not as described' },
+    { value: 'SIZE_FIT', label: 'Size / fit issue' },
+    { value: 'CHANGED_MIND', label: 'Changed my mind' },
+    { value: 'OTHER', label: 'Other' },
+  ];
 
   // Client-side pagination: one customer's own history is a bounded list.
   readonly pageSize = 5;
@@ -233,6 +249,55 @@ export class MyOrdersPage implements OnInit {
       error: () => {
         this.downloadingInvoiceId.set(null);
         this.toastService.error('Could not download invoice. Please try again.');
+      }
+    });
+  }
+
+  openReturnForm(order: OrderResponse): void {
+    this.returnFormOrderId.set(order.orderId);
+    this.returnReason.set('DAMAGED');
+    this.returnComment.set('');
+  }
+
+  closeReturnForm(): void {
+    this.returnFormOrderId.set(null);
+    this.returnComment.set('');
+  }
+
+  returnReasonLabel(reason?: string | null): string {
+    if (!reason) return '';
+    return this.returnReasons.find(r => r.value === reason)?.label ?? reason;
+  }
+
+  submitReturn(order: OrderResponse): void {
+    const comment = this.returnComment().trim();
+    if (comment.length > 500) {
+      this.toastService.error('Comment must be at most 500 characters.');
+      return;
+    }
+
+    this.submittingReturnId.set(order.orderId);
+    this.orderService.requestReturn(order.orderId, {
+      reason: this.returnReason(),
+      comment: comment || undefined,
+    }).subscribe({
+      next: (res) => {
+        this.submittingReturnId.set(null);
+        this.returnFormOrderId.set(null);
+        this.returnComment.set('');
+        const updated = res?.data;
+        if (updated) {
+          this.orders.update(list =>
+            list.map(o => (o.orderId === order.orderId ? { ...o, ...updated } : o))
+          );
+        } else {
+          this.loadOrders();
+        }
+        this.toastService.success('Return request submitted.');
+      },
+      error: (err) => {
+        this.submittingReturnId.set(null);
+        this.toastService.error(err.error?.message || 'Could not submit return request.');
       }
     });
   }

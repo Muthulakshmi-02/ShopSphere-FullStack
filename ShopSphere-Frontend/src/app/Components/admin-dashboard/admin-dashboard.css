@@ -2092,3 +2092,107 @@ textarea.input {
     text-align: center;
     font-weight: 700;
 }
+
+/* --- Admin Return & Manual Refund Controls --- */
+.manual-refund-box {
+    margin-top: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.manual-refund-contact {
+    font-size: 0.74rem;
+    color: #FFB020;
+    font-weight: 600;
+}
+
+.refund-btn.manual {
+    background: rgba(255, 176, 32, 0.15);
+    border-color: rgba(255, 176, 32, 0.45);
+    color: #FFB020;
+}
+
+.admin-return-box {
+    margin-top: 8px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    background: rgba(255, 176, 32, 0.08);
+    border: 1px solid rgba(255, 176, 32, 0.3);
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 210px;
+}
+
+.admin-return-title {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: #FFB020;
+}
+
+.admin-return-meta {
+    font-size: 0.74rem;
+    color: #F5F5F7;
+}
+
+.admin-return-comment {
+    font-size: 0.74rem;
+    color: #B8BFD4;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.admin-return-actions {
+    display: flex;
+    gap: 6px;
+    margin-top: 2px;
+}
+
+.return-approve-btn,
+.return-decline-btn {
+    padding: 4px 10px;
+    border-radius: 7px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    cursor: pointer;
+    border: 1px solid transparent;
+}
+
+.return-approve-btn {
+    background: rgba(46, 204, 113, 0.16);
+    border-color: rgba(46, 204, 113, 0.45);
+    color: #2ECC71;
+}
+
+.return-decline-btn {
+    background: rgba(255, 82, 82, 0.16);
+    border-color: rgba(255, 82, 82, 0.45);
+    color: #FF5252;
+}
+
+.admin-reject-form {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 4px;
+}
+
+.admin-return-pill {
+    margin-top: 6px;
+    padding: 3px 8px;
+    border-radius: 8px;
+    font-size: 0.73rem;
+    font-weight: 600;
+    word-break: break-word;
+}
+
+.admin-return-pill.approved {
+    background: rgba(46, 204, 113, 0.12);
+    color: #2ECC71;
+}
+
+.admin-return-pill.rejected {
+    background: rgba(255, 82, 82, 0.12);
+    color: #FF5252;
+}

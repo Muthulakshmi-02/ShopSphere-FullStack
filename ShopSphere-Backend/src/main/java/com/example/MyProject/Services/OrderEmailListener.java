@@ -36,7 +36,10 @@ public class OrderEmailListener {
                 case CONFIRMATION -> emailService.sendOrderConfirmation(order);
                 case STATUS_UPDATE -> emailService.sendOrderStatusUpdate(order);
                 case CANCELLED -> emailService.sendOrderCancelled(order);
-                case REFUNDED -> emailService.sendOrderRefunded(order);   // NEW
+                case REFUNDED -> emailService.sendOrderRefunded(order);
+                case RETURN_REQUESTED -> emailService.sendReturnRequested(order);
+                case RETURN_APPROVED -> emailService.sendReturnApproved(order);
+                case RETURN_REJECTED -> emailService.sendReturnRejected(order);
             }
         } catch (Exception e) {
             log.warn("Order email '{}' for order {} failed: {}", event.type(), event.orderId(), e.getMessage());

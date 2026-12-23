@@ -3,6 +3,7 @@ package com.example.MyProject.Controller;
 import com.example.MyProject.Order.dto.OrderRequest;
 import com.example.MyProject.Order.dto.OrderResponse;
 import com.example.MyProject.Order.dto.RecentActivityResponse;
+import com.example.MyProject.Order.dto.ReturnRequestDto;
 import com.example.MyProject.Services.OrderService;
 import com.example.MyProject.User.Dto.ApiResponse;
 import jakarta.validation.Valid;
@@ -49,6 +50,15 @@ public class OrderController {
     public ResponseEntity<ApiResponse<OrderResponse>> cancelMyOrder(@PathVariable Long orderId) {
         OrderResponse response = orderService.cancelMyOrder(orderId);
         return ResponseEntity.ok(new ApiResponse<>(true, response, "Order cancelled"));
+    }
+
+    @PostMapping("/{orderId}/return")
+    @PreAuthorize("hasRole('USER')")
+    public ResponseEntity<ApiResponse<OrderResponse>> requestReturn(
+            @PathVariable Long orderId,
+            @Valid @RequestBody ReturnRequestDto request) {
+        OrderResponse response = orderService.requestReturn(orderId, request);
+        return ResponseEntity.ok(new ApiResponse<>(true, response, "Return request submitted"));
     }
 
     @GetMapping("/{orderId}/invoice")

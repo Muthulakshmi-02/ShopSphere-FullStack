@@ -1,6 +1,8 @@
 package com.example.MyProject.Models;
 import com.example.MyProject.Enum.OrderStatus;
 import com.example.MyProject.Enum.PaymentStatus;
+import com.example.MyProject.Enum.ReturnReason;
+import com.example.MyProject.Enum.ReturnStatus;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotBlank;
 import lombok.*;
@@ -99,6 +101,30 @@ public class Order {
 
     @Column(name = "estimated_delivery")
     private LocalDateTime estimatedDelivery;
+
+    @Column(name = "delivered_at")
+    private LocalDateTime deliveredAt;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "return_status")
+    @Builder.Default
+    private ReturnStatus returnStatus = ReturnStatus.NONE;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "return_reason")
+    private ReturnReason returnReason;
+
+    @Column(name = "return_comment", length = 500)
+    private String returnComment;
+
+    @Column(name = "return_admin_note", length = 500)
+    private String returnAdminNote;
+
+    @Column(name = "return_requested_at")
+    private LocalDateTime returnRequestedAt;
+
+    @Column(name = "return_decided_at")
+    private LocalDateTime returnDecidedAt;
 
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("changedAt ASC")

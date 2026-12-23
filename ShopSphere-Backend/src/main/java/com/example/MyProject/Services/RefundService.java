@@ -47,7 +47,7 @@ public class RefundService {
         }
         if (order.getPaymentStatus() != PaymentStatus.REFUND_PENDING) {
             throw new CartBusinessException(
-                    "Only a cancelled order that is waiting for a refund can be refunded.");
+                    "Only an order that is waiting for a refund can be refunded.");
         }
 
         String paymentId = order.getRazorpayPaymentId();
@@ -98,6 +98,41 @@ public class RefundService {
         // The customer is emailed after the transaction commits.
         events.publishEvent(new OrderEmailEvent(order.getOrderId(), OrderEmailEvent.Type.REFUNDED));
         return order;
+    }
+
+    /**
+     * Marks a Cash on Delivery order in REFUND_PENDING as REFUNDED after the admin sends the money
+     * manually (UPI / bank transfer). Refused for orders paid online via Razorpay.
+     */
+    @Transactional
+    public Order refundManual(Long orderId) {
+        Order order = orderRepository.findByIdForUpdate(orderId)
+                .orElseThrow(() -> new ResourceNotFoundException("Order not found"));
+
+        if (order.getPaymentStatus() == PaymentStatus.REFUNDED) {
+            throw new CartBusinessException("This order has already been refunded.");
+        }
+        if (order.getPaymentStatus() != PaymentStatus.REFUND_PENDING) {
+            throw new CartBusinessException("Only an order waiting for a refund can be marked as refunded.");
+        }
+        if (order.getRazorpayPaymentId() != null && !order.getRazorpayPaymentId().isBlank()) {
+            throw new CartBusinessException(
+                    "This order was paid online via Razorpay. Use the Razorpay Refund button instead.");
+        }
+
+        order.setPaymentStatus(PaymentStatus.REFUNDED);
+        order.setRefundId("MANUAL");
+        order.setRefundedAt(LocalDateTime.now());
+        Order saved = orderRepository.save(order);
+
+        paymentRepository.findByOrder_OrderId(saved.getOrderId()).ifPresent(payment -> {
+            payment.setStatus("REFUNDED");
+            paymentRepository.save(payment);
+        });
+
+        log.info("Order {} manually marked as refunded by {}", saved.getOrderId(), currentAdmin());
+        events.publishEvent(new OrderEmailEvent(saved.getOrderId(), OrderEmailEvent.Type.REFUNDED));
+        return saved;
     }
 
     private String currentAdmin() {

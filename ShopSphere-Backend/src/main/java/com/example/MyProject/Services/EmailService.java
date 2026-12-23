@@ -105,14 +105,51 @@ public class EmailService {
                 buildOrderEmail(order, "Your order has been cancelled", message));
     }
 
-    // NEW: sent when an admin has refunded a cancelled, paid order
+    // NEW: sent when an admin has refunded a cancelled or returned paid order
     public void sendOrderRefunded(Order order) {
         String subject = "Order #" + order.getOrderId() + " - Refund issued";
-        String message = "We've refunded " + money(order.getTotalAmount()) + " for order #" + order.getOrderId()
-                + " to your original payment method. Depending on your bank, it usually appears within "
-                + "5 to 7 business days.";
+        boolean onlinePayment = order.getRazorpayPaymentId() != null && !order.getRazorpayPaymentId().isBlank();
+        String message = onlinePayment
+                ? "We've refunded " + money(order.getTotalAmount()) + " for order #" + order.getOrderId()
+                        + " to your original payment method. Depending on your bank, it usually appears within "
+                        + "5 to 7 business days."
+                : "We've recorded your refund of " + money(order.getTotalAmount()) + " for order #"
+                        + order.getOrderId() + ". The amount has been sent to your bank or UPI account.";
         send(order.getUser().getEmail(), subject,
                 buildOrderEmail(order, "Your refund is on its way", message));
+    }
+
+    public void sendReturnRequested(Order order) {
+        String subject = "Return Request Received - Order #" + order.getOrderId();
+        String reasonLabel = order.getReturnReason() != null
+                ? order.getReturnReason().name().replace('_', ' ').toLowerCase(Locale.ROOT)
+                : "return";
+        String message = "We've received your return request for order #" + order.getOrderId()
+                + " (reason: " + reasonLabel + "). Our team will review it shortly and email you once a decision is made.";
+        send(order.getUser().getEmail(), subject,
+                buildOrderEmail(order, "Return request received", message));
+    }
+
+    public void sendReturnApproved(Order order) {
+        String subject = "Return Approved - Order #" + order.getOrderId();
+        String message = isCod(order)
+                ? "Your return request for order #" + order.getOrderId()
+                        + " has been approved. Our team will process your refund of " + money(order.getTotalAmount())
+                        + " via bank transfer or UPI."
+                : "Your return request for order #" + order.getOrderId()
+                        + " has been approved. Your refund of " + money(order.getTotalAmount())
+                        + " is being processed.";
+        send(order.getUser().getEmail(), subject,
+                buildOrderEmail(order, "Return approved", message));
+    }
+
+    public void sendReturnRejected(Order order) {
+        String subject = "Return Request Declined - Order #" + order.getOrderId();
+        String note = order.getReturnAdminNote() != null ? order.getReturnAdminNote() : "";
+        String message = "Your return request for order #" + order.getOrderId()
+                + " was declined. Reason: " + note;
+        send(order.getUser().getEmail(), subject,
+                buildOrderEmail(order, "Return request declined", message));
     }
 
     // NEW: password reset emails (sent in the background by PasswordResetMailer)
@@ -230,6 +267,7 @@ public class EmailService {
     // NEW: plain-words payment line for the email
     private String paymentLabel(Order order) {
         PaymentStatus ps = order.getPaymentStatus();
+        if (ps == PaymentStatus.REFUNDED) return "Refunded";
         if (ps == PaymentStatus.REFUND_PENDING) return "Refund pending";
         if (isCod(order)) {
             return ps == PaymentStatus.PAID ? "Cash on delivery (paid)" : "Cash on delivery (pay when it arrives)";
