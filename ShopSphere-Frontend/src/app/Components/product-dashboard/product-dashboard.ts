@@ -61,16 +61,16 @@ export class ProductDashboard implements OnInit {
   currentPage = signal<number>(0);
   pageSize = signal<number>(12);
 
-  // Stock status filter (ALL, IN, LOW, OUT)
+  // Stock status filter (ALL, IN_STOCK, LOW_STOCK, OUT_OF_STOCK)
   stockFilter = signal<string>('ALL');
 
   // Rating filter (null = no filter)
   ratingFilter = signal<number | null>(null);
 
-  // Price range signals – assume they exist elsewhere in the component
-  priceRange = signal<[number, number]>([0, 1000]);
+  // Price range signals
+  priceRange = signal<[number, number]>([0, 1_000_000]);
   priceMin = signal<number>(0);
-  priceMax = signal<number>(1000);
+  priceMax = signal<number>(1_000_000);
 
   // Comparison feature – selected product IDs (max 4)
   selectedForCompare = signal<number[]>([]);
@@ -107,7 +107,7 @@ export class ProductDashboard implements OnInit {
       this.pageSize();
       this.loadProducts();
       this.syncFiltersToUrl();
-    }, { allowSignalWrites: true });
+    });
   }
 
   ngOnInit(): void {
@@ -297,7 +297,13 @@ export class ProductDashboard implements OnInit {
     this.searchKeyword.set('');
     this.selectedCategory.set(null);
     this.selectedSort.set('price,asc');
+    this.priceRange.set([0, 1_000_000]);
+    this.priceMin.set(0);
+    this.priceMax.set(1_000_000);
+    this.stockFilter.set('ALL');
+    this.ratingFilter.set(null);
     this.currentPage.set(0);
+    this.loadProducts();
   }
 
   goPrevPage(): void {

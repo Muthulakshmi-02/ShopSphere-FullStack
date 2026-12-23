@@ -118,9 +118,9 @@
         <label class="filter-label">Stock</label>
         <div class="stock-chips">
           <button class="stock-chip" [class.active]="stockFilter() === 'ALL'" (click)="setStockFilter('ALL')">All</button>
-          <button class="stock-chip" [class.active]="stockFilter() === 'IN'" (click)="setStockFilter('IN')">In Stock</button>
-          <button class="stock-chip" [class.active]="stockFilter() === 'LOW'" (click)="setStockFilter('LOW')">Low Stock</button>
-          <button class="stock-chip" [class.active]="stockFilter() === 'OUT'" (click)="setStockFilter('OUT')">Out of Stock</button>
+          <button class="stock-chip" [class.active]="stockFilter() === 'IN_STOCK'" (click)="setStockFilter('IN_STOCK')">In Stock</button>
+          <button class="stock-chip" [class.active]="stockFilter() === 'LOW_STOCK'" (click)="setStockFilter('LOW_STOCK')">Low Stock</button>
+          <button class="stock-chip" [class.active]="stockFilter() === 'OUT_OF_STOCK'" (click)="setStockFilter('OUT_OF_STOCK')">Out of Stock</button>
         </div>
       </div>
 
